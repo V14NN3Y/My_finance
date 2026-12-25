@@ -158,9 +158,10 @@ const CATS=[
  {id:'courses',n:'Courses',k:'dep',c:'#8fd3ff'},{id:'logement',n:'Logement',k:'dep',c:'#ff5c8a'},{id:'transport',n:'Transport',k:'dep',c:'#ffd166'},
  {id:'restos',n:'Restaurants',k:'dep',c:'#f78c6b'},{id:'loisirs',n:'Loisirs',k:'dep',c:'#c3a6ff'},{id:'sante',n:'Santé',k:'dep',c:'#7ee0c3'},
  {id:'shopping',n:'Shopping',k:'dep',c:'#ffadc9'},{id:'abos',n:'Abonnements',k:'dep',c:'#5aa9e6'},{id:'factures',n:'Factures',k:'dep',c:'#e9c46a'},
+ {id:'connexion',n:'Connexion',k:'dep',c:'#4dd4e8'},{id:'cadeaudep',n:'Cadeau',k:'dep',c:'#ffb36b'},
  {id:'autre',n:'Autre',k:'dep',c:'#9aa7b8'},
  {id:'salaire',n:'Salaire',k:'rev',c:'#8fd3ff'},{id:'freelance',n:'Freelance',k:'rev',c:'#b6f0c8'},{id:'cadeau',n:'Cadeaux',k:'rev',c:'#ffd166'},{id:'autrerev',n:'Autre revenu',k:'rev',c:'#9aa7b8'}];
-const cat=id=>CATS.find(c=>c.id===id)||CATS[9];
+const cat=id=>CATS.find(c=>c.id===id)||CATS.find(c=>c.id==='autre');
 const FREQ={m:'mensuel',y:'annuel',w:'hebdo'};
 const KEY='finances-v1';
 let S,demo=false,view='mois',mo=today().slice(0,7),q='',filt='all';
