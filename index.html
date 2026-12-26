@@ -166,7 +166,7 @@ const FREQ={m:'mensuel',y:'annuel',w:'hebdo'};
 const KEY='finances-v1';
 let S,demo=false,view='mois',mo=today().slice(0,7),q='',filt='all';
 const fm=(a,sign)=>{const d=S.cur==='FCFA'?0:2;const s=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}).format(Math.abs(a));return (sign&&a>0?'+':'')+(a<0?'−':'')+s+' '+S.cur};
-const blank=()=>({cur:'€',start:25,env:{},subs:[],ledger:[],goals:[],tx:[]});
+const blank=()=>({cur:'€',start:25,dues:{},env:{},subs:[],ledger:[],goals:[],tx:[]});
 
 function sample(){
   let sd=11;const r=()=>(sd=sd*16807%2147483647)/2147483647;
@@ -229,7 +229,7 @@ async function exportFile(){
 function restore(txt){
   let o;try{o=JSON.parse(txt)}catch(e){return 'Fichier illisible.'}
   if(!o||!Array.isArray(o.tx))return "Ce fichier n'est pas une sauvegarde de cette app.";
-  demo=false;S=Object.assign(blank(),{cur:o.cur||'€',start:o.start||25,env:o.env||{},subs:o.subs||[],ledger:o.ledger||[],goals:o.goals||[],tx:o.tx});mo=curMo();return '';
+  demo=false;S=Object.assign(blank(),{cur:o.cur||'€',start:o.start||25,dues:o.dues||{},env:o.env||{},subs:o.subs||[],ledger:o.ledger||[],goals:o.goals||[],tx:o.tx});mo=curMo();return '';
 }
 
 /* ---------- views ---------- */
@@ -246,7 +246,9 @@ function vMois(){
   const tx=mTx(mo),rev=sum(tx.filter(t=>t.t==='rev'),t=>t.a),dep=sum(tx.filter(t=>t.t==='dep'),t=>t.a),bal=rev-dep;
   const byC={};tx.filter(t=>t.t==='dep').forEach(t=>byC[t.c]=(byC[t.c]||0)+t.a);
   const cs=Object.entries(byC).sort((a,b)=>b[1]-a[1]),mx=cs.length?cs[0][1]:1;
-  return `${monthNav()}
+  const D=S.dues||{},bm=new Map(balances()),soon=Object.keys(D).filter(p=>bm.get(p)&&Math.round((pd(D[p])-pd(today()))/864e5)<=3).sort((x,y)=>D[x].localeCompare(D[y]));
+  const alert=soon.length?`<a href="#dettes" class="card" style="display:block;margin-top:12px;text-decoration:none;color:inherit"><b>Échéances à suivre</b>${soon.map(p=>{const v=bm.get(p);return `<div class="s" style="margin-top:4px">${v>0?esc(p)+' doit te rendre '+fm(v):'Rembourser '+fm(-v)+' à '+esc(p)} ${dueTag(D[p])}</div>`}).join('')}</a>`:'';
+  return `${monthNav()}${alert}
   <div class="lab">Solde du mois</div><div class="big ${bal<0?'out':''}">${fm(bal,true)}</div>
   <div class="duo"><div><span class="lab">Revenus</span><strong class="in">${fm(rev)}</strong></div><div><span class="lab">Dépenses</span><strong class="out">${fm(dep)}</strong></div><div><span class="lab">Taux d'épargne</span><strong>${rev>0?Math.round(bal/rev*100)+' %':'—'}</strong></div></div>
   <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Revenus et dépenses des six derniers mois"></svg></div>
@@ -303,12 +305,14 @@ function vAbos(){
 }
 function vDettes(){
   const b=balances(),owed=sum(b.filter(x=>x[1]>0),x=>x[1]),owe=-sum(b.filter(x=>x[1]<0),x=>x[1]);
+  const D=S.dues||{},bm=new Map(b),up=Object.keys(D).filter(p=>bm.get(p)).sort((x,y)=>D[x].localeCompare(D[y]));
+  const ech=up.length?`<section><h2>Échéances</h2><div class="card">${up.map(p=>{const v=bm.get(p);return `<div class="row"><div><b>${esc(p)}</b>${dueTag(D[p])}<div class="s">${v>0?'te rend':'tu rends'} ${fm(Math.abs(v))} · le ${esc(dLong(D[p]))}</div></div><button class="btn g sm" data-act="due" data-p="${esc(p)}">Modifier</button></div>`}).join('')}</div></section>`:'';
   const acts=`<div class="acts"><button class="btn" data-act="split">Dépense partagée</button><button class="btn g" data-act="loan">Prêt ou dette</button></div>`;
   if(!b.length)return `<div class="card" style="margin-top:12px"><h2>Personne ne te doit rien</h2><p class="lab">Note une dépense partagée (restaurant, courses, voyage) ou un prêt : l'app calcule qui doit quoi à qui.</p>${acts}</div>`;
   return `<div class="lab" style="margin-top:16px">Solde net</div><div class="big ${owed-owe<0?'out':'in'}">${fm(owed-owe,true)}</div>
-  <div class="duo"><div><span class="lab">On te doit</span><strong class="in">${fm(owed)}</strong></div><div><span class="lab">Tu dois</span><strong class="out">${fm(owe)}</strong></div></div>${acts}
-  <section><h2>Par personne</h2><div class="gl">${b.map(([p,v])=>`<div class="card"><div class="row" style="border:0;padding:0"><div><b>${esc(p)}</b><div class="s">${v>0?'te doit':v<0?'tu lui dois':'vous êtes quittes'}</div></div><span class="num ${v>0?'in':v<0?'out':''}" style="font-size:22px">${fm(Math.abs(v))}</span></div>
-    ${v?`<div class="acts"><button class="btn g sm" data-act="settle" data-p="${esc(p)}">Enregistrer un remboursement</button></div>`:''}
+  <div class="duo"><div><span class="lab">On te doit</span><strong class="in">${fm(owed)}</strong></div><div><span class="lab">Tu dois</span><strong class="out">${fm(owe)}</strong></div></div>${acts}${ech}
+  <section><h2>Par personne</h2><div class="gl">${b.map(([p,v])=>`<div class="card"><div class="row" style="border:0;padding:0"><div><b>${esc(p)}</b><div class="s">${v>0?'te doit':v<0?'tu lui dois':'vous êtes quittes'}${v&&D[p]?' · prévu le '+esc(dShort(D[p])):''}</div></div><span class="num ${v>0?'in':v<0?'out':''}" style="font-size:22px">${fm(Math.abs(v))}</span></div>
+    ${v?`<div class="acts"><button class="btn g sm" data-act="settle" data-p="${esc(p)}">Enregistrer un remboursement</button><button class="btn g sm" data-act="due" data-p="${esc(p)}">${D[p]?"Changer l'échéance":'Fixer une échéance'}</button></div>`:''}
     <details><summary>Historique (${S.ledger.filter(e=>e.p===p).length})</summary><div class="hist">${S.ledger.filter(e=>e.p===p).sort((a,b)=>b.d.localeCompare(a.d)).map(e=>`<div><span>${esc(dShort(e.d))} · ${esc(e.n||'')}</span><span class="num ${e.a>0?'in':'out'}">${fm(e.a,true)}<button class="x" data-act="led-del" data-id="${esc(e.id)}" aria-label="Supprimer">✕</button></span></div>`).join('')}</div></details></div>`).join('')}</div>
   <p class="lab">+ : la personne te doit · − : tu lui dois.</p></section>`;
 }
@@ -349,6 +353,25 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)cl
 const amt=(id,l,v)=>`<label for="${id}">${l}</label><input type="text" inputmode="decimal" id="${id}" value="${v===undefined?'':esc(String(v).replace('.',','))}" placeholder="0,00" autocomplete="off">`;
 const opts=(arr,sel)=>arr.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
 const catOpts=(k,sel)=>opts(CATS.filter(c=>c.k===k).map(c=>[c.id,c.n]),sel);
+const dueTag=d=>{const n=Math.round((pd(d)-pd(today()))/864e5);return n<0?`<span class="tag w">en retard de ${-n} j</span>`:n===0?`<span class="tag w">aujourd'hui</span>`:n===1?'<span class="tag w">demain</span>':n<=7?`<span class="tag">dans ${n} j</span>`:''};
+const dueInput=(id,v,lab)=>`<label for="${id}">${lab}</label><input type="date" id="${id}" value="${esc(v||'')}">`;
+function setDue(p,d){S.dues=S.dues||{};if(d)S.dues[p]=d;else delete S.dues[p]}
+function cleanDues(){const b=new Map(balances());Object.keys(S.dues||{}).forEach(p=>{if(!b.get(p))delete S.dues[p]})}
+function dueIcs(p){
+  const v=(balances().find(x=>x[0]===p)||[p,0])[1],d=S.dues[p];if(!d)return;
+  const t=v>0?`Récupérer ${fm(v)} chez ${p}`:`Rembourser ${fm(-v)} à ${p}`,x=d.replace(/-/g,''),n=ymd(new Date(pd(d).getTime()+864e5)).replace(/-/g,'');
+  const e=s=>s.replace(/[\\,;]/g,m=>'\\'+m);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Finances//FR','BEGIN:VEVENT','UID:'+uid()+'@finances','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
+    'DTSTART;VALUE=DATE:'+x,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+e(t),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+e(t),'TRIGGER:PT9H','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+e(t),'TRIGGER:-P1D','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  const blob=new Blob([ics],{type:'text/calendar'}),u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download='echeance-'+p.replace(/[^\w-]+/g,'_')+'.ics';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
+function dueForm(p){
+  const v=(balances().find(x=>x[0]===p)||[p,0])[1];
+  sheet('Échéance · '+p,`<p class="lab" style="margin:0">${v>0?esc(p)+' te doit '+fm(v):'Tu dois '+fm(-v)+' à '+esc(p)}.</p>${dueInput('dd',S.dues[p],v>0?"Date prévue pour récupérer l'argent":'Date prévue pour rembourser')}
+    <p class="lab" style="margin:6px 0 0">Laisse vide pour retirer l'échéance.</p>${S.dues[p]?`<div class="acts"><button type="button" class="btn g sm" id="ics">Ajouter un rappel au Calendrier</button></div><p class="lab" style="margin:6px 0 0">Le Calendrier de l'iPhone te préviendra la veille et le jour même à 9 h.</p>`:''}`,
+  ()=>{setDue(p,val('dd'))});
+  const i=$('#ics');if(i)i.addEventListener('click',()=>dueIcs(p));
+}
 const people=()=>[...new Set(S.ledger.map(e=>e.p))].sort((a,b)=>a.localeCompare(b,'fr'));
 
 function txForm(t){
@@ -399,14 +422,15 @@ function splitForm(){
 function loanForm(){
   sheet('Prêt ou dette',`<label for="lp">Personne</label><input type="text" id="lp" list="lpl" placeholder="Prénom"><datalist id="lpl">${people().map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
     <div class="seg" style="margin-top:12px"><label><input type="radio" name="ls" value="1" checked>Il ou elle me doit</label><label><input type="radio" name="ls" value="-1">Je lui dois</label></div>
-    ${amt('la','Montant ('+esc(S.cur)+')')}<div class="g2"><div><label for="ln">Note</label><input type="text" id="ln" placeholder="Ex. Prêt"></div><div><label for="ld">Date</label><input type="date" id="ld" value="${today()}"></div></div>`,
+    ${amt('la','Montant ('+esc(S.cur)+')')}<div class="g2"><div><label for="ln">Note</label><input type="text" id="ln" placeholder="Ex. Prêt"></div><div><label for="ld">Date</label><input type="date" id="ld" value="${today()}"></div></div>
+    ${dueInput('lr','','Date prévue de remboursement (facultatif)')}<p class="lab" style="margin:6px 0 0">Le jour où l'argent doit revenir, ou où tu dois rembourser.</p>`,
   ()=>{const p=val('lp').trim().slice(0,40),a=num(val('la'));if(!p)return 'Indique un prénom.';if(!(a>0))return 'Indique un montant.';
-    real();S.ledger.push({id:uid(),p,a:r2(a*+document.querySelector('input[name=ls]:checked').value),n:val('ln').trim().slice(0,80)||'Prêt',d:val('ld')||today()})});
+    real();S.ledger.push({id:uid(),p,a:r2(a*+document.querySelector('input[name=ls]:checked').value),n:val('ln').trim().slice(0,80)||'Prêt',d:val('ld')||today()});if(val('lr'))setDue(p,val('lr'));cleanDues()});
 }
 function settleForm(p){
   const b=(balances().find(x=>x[0]===p)||[p,0])[1];
-  sheet('Remboursement · '+p,`<p class="lab" style="margin:0">${b>0?esc(p)+' te rembourse':'Tu rembourses '+esc(p)}. Solde actuel : ${fm(Math.abs(b))}.</p>${amt('ra','Montant remboursé',Math.abs(b))}<label for="rd">Date</label><input type="date" id="rd" value="${today()}">`,
-  ()=>{const a=num(val('ra'));if(!(a>0))return 'Indique un montant.';S.ledger.push({id:uid(),p,a:r2(b>0?-a:a),n:'Remboursement',d:val('rd')||today()})});
+  sheet('Remboursement · '+p,`<p class="lab" style="margin:0">${b>0?esc(p)+' te rembourse':'Tu rembourses '+esc(p)}. Solde actuel : ${fm(Math.abs(b))}.</p>${amt('ra','Montant remboursé',Math.abs(b))}<label for="rd">Date</label><input type="date" id="rd" value="${today()}">${dueInput('rn',S.dues&&S.dues[p],'Nouvelle échéance pour le reste (si remboursement partiel)')}`,
+  ()=>{const a=num(val('ra'));if(!(a>0))return 'Indique un montant.';S.ledger.push({id:uid(),p,a:r2(b>0?-a:a),n:'Remboursement',d:val('rd')||today()});setDue(p,val('rn'));cleanDues()});
 }
 function goalForm(g){
   sheet(g?'Modifier l\'objectif':'Nouvel objectif',`<label for="gn">Nom</label><input type="text" id="gn" value="${esc(g&&g.n)}" placeholder="Ex. Vacances d'été">
@@ -458,7 +482,8 @@ document.addEventListener('click',e=>{
   else if(a==='split')splitForm();
   else if(a==='loan')loanForm();
   else if(a==='settle')settleForm(b.dataset.p);
-  else if(a==='led-del'){const prev=JSON.stringify(S);S.ledger=S.ledger.filter(x=>x.id!==id);commit();toast('Ligne supprimée.',prev)}
+  else if(a==='due')dueForm(b.dataset.p);
+  else if(a==='led-del'){const prev=JSON.stringify(S);S.ledger=S.ledger.filter(x=>x.id!==id);cleanDues();commit();toast('Ligne supprimée.',prev)}
   else if(a==='goal-add')goalForm();
   else if(a==='goal')goalForm(byId(S.goals,id));
   else if(a==='contrib'){const g=byId(S.goals,id);if(g)contribForm(g,+b.dataset.s)}
